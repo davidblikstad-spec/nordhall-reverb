@@ -17,6 +17,7 @@ juce::String formatValue(float v, const juce::String& unit) {
     if (unit == "s")  return juce::String(v, v < 10.f ? 2 : 1) + " s";
     if (unit == "ms") return juce::String(v, v < 10.f ? 1 : 0) + " ms";
     if (unit == "Hz") return v >= 1000.f ? juce::String(v / 1000.f, v < 10000.f ? 2 : 1) + " kHz"
+                                         : v < 10.f ? juce::String(v, 2) + " Hz"
                                          : juce::String(juce::roundToInt(v)) + " Hz";
     if (unit == "x")  return juce::String(v, 2) + juce::String::fromUTF8("\xc3\x97");
     if (unit == "%")  return juce::String(juce::roundToInt(v)) + " %";
