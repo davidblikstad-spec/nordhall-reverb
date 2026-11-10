@@ -52,7 +52,7 @@ void NordhallLook::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int 
     const bool hover = s.isMouseOverOrDragging();
 
     // soft halo that grows with the value – a knob that is "up" literally glows more
-    const float haloR = radius * (1.25f + 0.25f * pos);
+    const float haloR = juce::jmin(b.getWidth(), b.getHeight()) * 0.5f;   // stays inside bounds: no square edges
     g.setGradientFill(juce::ColourGradient(pal.accent.withAlpha(0.10f + 0.18f * pos), c.x, c.y,
                                            pal.accent.withAlpha(0.f), c.x + haloR, c.y, true));
     g.fillEllipse(c.x - haloR, c.y - haloR, haloR * 2, haloR * 2);
@@ -155,8 +155,7 @@ void Knob::paint(juce::Graphics& g) {
     g.drawText(feeling, r.removeFromTop(big ? 26 : 20), juce::Justification::centred);
 
     auto bottom = r.removeFromBottom(big ? 36 : 30);
-    juce::String value = slider.getTextFromValue(slider.getValue());
-    if (param != nullptr && param->getLabel().isNotEmpty()) value << " " << param->getLabel();
+    const juce::String value = slider.getTextFromValue(slider.getValue());
     auto* lnf = dynamic_cast<NordhallLook*>(&getLookAndFeel());
     g.setColour(lnf != nullptr ? lnf->pal.accent : kInk);
     g.setFont(font(big ? 15.f : 12.5f, false));
@@ -183,7 +182,7 @@ void SpaceView::spawn(float energy) {
     const float rayAngle = std::round(angle / kTwoPi * rays) / rays * kTwoPi;
     angle = rayAngle + (angle - rayAngle) * d;
 
-    const float speed = (0.07f + 0.40f * size01) * (0.45f + rng.nextFloat() * 0.9f) * (0.8f + energy);
+    const float speed = (0.14f + 0.62f * size01) * (0.45f + rng.nextFloat() * 0.9f) * (0.8f + energy);
     const float life = juce::jlimit(0.45f, 7.f, p.decaySec * 0.75f) * (0.55f + 0.9f * rng.nextFloat());
 
     // colour: warmth pulls toward warm, air toward cool/bright
@@ -230,7 +229,7 @@ void SpaceView::advance(float dt) {
 
     const float wobAmp = p.modDepth * 0.9f;
     const float wobRate = p.modRateHz * kTwoPi;
-    const float drag = std::exp(-dt * (0.25f + 0.6f * (1.f - p.diffusion)));
+    const float drag = std::exp(-dt * (0.15f + 0.45f * (1.f - p.diffusion)));
     for (auto& q : particles) {
         q.age += dt;
         if (q.age < 0.f) continue;
@@ -289,6 +288,9 @@ void SpaceView::drawDecayCurve(juce::Graphics& g, juce::Rectangle<float> r) {
     }
     fill.lineTo(r.getRight(), r.getBottom());
     fill.closeSubPath();
+
+    g.setColour(juce::Colours::black.withAlpha(0.38f));
+    g.fillRoundedRectangle(r.expanded(12.f, 20.f).withTrimmedBottom(-2.f), 10.f);
 
     g.setGradientFill(juce::ColourGradient(pal.warm.withAlpha(0.16f), r.getX(), r.getY(),
                                            pal.cool.withAlpha(0.10f), r.getRight(), r.getY(), false));

@@ -12,9 +12,29 @@ Range skewed(float lo, float hi, float centre) {
     return r;
 }
 
+// Clean, unit-aware value text (also what the host shows). Units are part of the text, so no label.
+juce::String formatValue(float v, const juce::String& unit) {
+    if (unit == "s")  return juce::String(v, v < 10.f ? 2 : 1) + " s";
+    if (unit == "ms") return juce::String(v, v < 10.f ? 1 : 0) + " ms";
+    if (unit == "Hz") return v >= 1000.f ? juce::String(v / 1000.f, v < 10000.f ? 2 : 1) + " kHz"
+                                         : juce::String(juce::roundToInt(v)) + " Hz";
+    if (unit == "x")  return juce::String(v, 2) + juce::String::fromUTF8("\xc3\x97");
+    if (unit == "%")  return juce::String(juce::roundToInt(v)) + " %";
+    if (unit == "dB") return v <= -59.9f ? juce::String("off") : juce::String(v, 1) + " dB";
+    return juce::String(v, 2);
+}
+
+float parseValue(const juce::String& t) {
+    const float v = t.retainCharacters("0123456789.-").getFloatValue();
+    return t.containsIgnoreCase("k") ? v * 1000.f : v;
+}
+
 std::unique_ptr<APF> fp(const char* id, const char* name, Range range, float def, const char* unit = "") {
+    const juce::String u(unit);
     return std::make_unique<APF>(juce::ParameterID { id, 1 }, name, range, def,
-                                 juce::AudioParameterFloatAttributes().withLabel(unit));
+                                 juce::AudioParameterFloatAttributes()
+                                     .withStringFromValueFunction([u](float v, int) { return formatValue(v, u); })
+                                     .withValueFromStringFunction([](const juce::String& t) { return parseValue(t); }));
 }
 
 struct FactoryPreset {
