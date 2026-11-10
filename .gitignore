@@ -1,0 +1,9 @@
+build/
+build-local/
+.venv/
+__pycache__/
+*.zip
+# lyd genereres av tools/make_test_signals.py eller tas opp lokalt
+test-signals/*.wav
+test-signals/*.npy
+recordings/**/*.wav

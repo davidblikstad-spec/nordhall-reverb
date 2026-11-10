@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  dsp-test:
+    name: DSP-test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy soundfile
+      - name: Bygg render-verktøy
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -Idsp tools/render.cpp -o nordhall_render
+      - name: Lag testsignaler og mål RT60
+        run: |
+          python tools/make_test_signals.py
+          for a in 0 1; do ./nordhall_render test-signals/02_sweep_mono.wav out$a.wav algorithm=$a; done
+          python tools/analyze.py out0.wav out1.wav
+          python tools/check_rt.py out0.wav out1.wav
+
+  windows-vst3:
+    name: VST3 (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfigurer
+        run: cmake -B build -A x64
+      - name: Bygg
+        run: cmake --build build --config Release --target Nordhall_VST3 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nordhall-VST3-Windows
+          path: build/Nordhall_artefacts/Release/VST3/Nordhall.vst3
+      - name: Zip for release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: Compress-Archive -Path build/Nordhall_artefacts/Release/VST3/Nordhall.vst3 -DestinationPath Nordhall-VST3-Windows.zip
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          files: Nordhall-VST3-Windows.zip

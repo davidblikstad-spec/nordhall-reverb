@@ -1,0 +1,50 @@
+{
+  "01_sweep_true_stereo.wav": {
+    "desc": "ESS 20Hz-22kHz 15s -6dBFS, først kun L, så kun R",
+    "sweep_starts_s": [
+      1.0,
+      36.0
+    ],
+    "seconds": 71.0,
+    "peak_dbfs": -6.0
+  },
+  "02_sweep_mono.wav": {
+    "desc": "ESS i L+R samtidig",
+    "sweep_starts_s": [
+      1.0
+    ],
+    "seconds": 36.0,
+    "peak_dbfs": -6.0
+  },
+  "03_impulses.wav": {
+    "desc": "Enkelt-sample klikk -6dBFS: L, R, L+R",
+    "seconds": 61.03,
+    "peak_dbfs": -6.0
+  },
+  "04_pink_bursts.wav": {
+    "desc": "Rosa støy -18dBFS RMS: 0.3s burst, så 4s burst",
+    "seconds": 45.3,
+    "peak_dbfs": -4.5
+  },
+  "05_sine_tones.wav": {
+    "desc": "4s sinus -12dBFS, 15s pause",
+    "freqs_hz": [
+      125,
+      500,
+      1000,
+      4000
+    ],
+    "seconds": 77.0,
+    "peak_dbfs": -12.0
+  },
+  "06_transients.wav": {
+    "desc": "Syntetisk skarp (støy+190Hz) og klapp, -8dBFS peak",
+    "seconds": 41.8,
+    "peak_dbfs": -8.0
+  },
+  "07_silence.wav": {
+    "desc": "10s stillhet – støygulv",
+    "seconds": 11.0,
+    "peak_dbfs": -240.0
+  }
+}
