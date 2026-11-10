@@ -7,7 +7,8 @@ project(Nordhall VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-option(NORDHALL_BUILD_PLUGIN "Bygg JUCE-pluginen (VST3)" ON)
+option(NORDHALL_BUILD_PLUGIN "Bygg JUCE-pluginen (VST3 + Standalone) og Nordhall Rack" ON)
+set(NORDHALL_ASIO_SDK "" CACHE PATH "Sti til Steinberg ASIO SDK (mappen med common/iasiodrv.h). Valgfri, kun Windows.")
 
 # --- offline-render (ingen JUCE) -----------------------------------------------------------
 add_executable(nordhall_render tools/render.cpp)
@@ -26,7 +27,7 @@ if(NORDHALL_BUILD_PLUGIN)
         COMPANY_NAME "David Blikstad"
         PLUGIN_MANUFACTURER_CODE Dblk
         PLUGIN_CODE Nrdh
-        FORMATS VST3
+        FORMATS VST3 Standalone
         PRODUCT_NAME "Nordhall"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT FALSE
@@ -45,4 +46,36 @@ if(NORDHALL_BUILD_PLUGIN)
         PUBLIC juce::juce_recommended_config_flags
                juce::juce_recommended_lto_flags
                juce::juce_recommended_warning_flags)
+
+    # --- Nordhall Rack: frittstående VST3-vert, 10 kanaler ---------------------------------
+    juce_add_gui_app(NordhallRack
+        PRODUCT_NAME "Nordhall Rack"
+        COMPANY_NAME "David Blikstad"
+        VERSION 0.1.0)
+    target_sources(NordhallRack PRIVATE rack/Main.cpp rack/RackEngine.cpp)
+    target_include_directories(NordhallRack PRIVATE rack)
+    target_compile_definitions(NordhallRack PRIVATE
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_AU=0
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(NordhallRack
+        PRIVATE juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags
+               juce::juce_recommended_lto_flags
+               juce::juce_recommended_warning_flags)
+
+    # --- ASIO (Steinberg ASIO SDK, GPLv3-lisens) --------------------------------------------
+    if(WIN32 AND NORDHALL_ASIO_SDK)
+        file(TO_CMAKE_PATH "${NORDHALL_ASIO_SDK}" _asio)
+        if(EXISTS "${_asio}/common/iasiodrv.h")
+            message(STATUS "ASIO-støtte: PÅ (${_asio})")
+            foreach(t Nordhall NordhallRack)
+                target_compile_definitions(${t} PRIVATE JUCE_ASIO=1)
+                target_include_directories(${t} PRIVATE "${_asio}/common")
+            endforeach()
+        else()
+            message(WARNING "Fant ikke ${_asio}/common/iasiodrv.h - bygger uten ASIO")
+        endif()
+    endif()
 endif()
