@@ -10,7 +10,7 @@ juce::Font font(float size, bool bold = false, float kerning = 0.f) {
     return juce::Font(juce::FontOptions(size, bold ? juce::Font::bold : juce::Font::plain).withKerningFactor(kerning));
 }
 
-constexpr int kW = 960, kH = 670;
+constexpr int kW = 960, kH = 800;
 
 } // namespace
 
@@ -217,7 +217,27 @@ void SpaceView::advance(float dt) {
     // onset -> early reflection ripple
     if (fastEnv > 0.08f && fastEnv > slowEnv * 1.8f && (ripples.empty() || ripples.back().r > 0.12f)) {
         const float early = juce::Decibels::decibelsToGain(p.earlyLevelDb, -60.f);
-        if (early > 0.01f) ripples.push_back({ 0.02f, juce::jlimit(0.f, 0.6f, early * 0.8f * fastEnv + 0.1f) });
+        if (early > 0.01f) ripples.push_back({ 0.02f, juce::jlimit(0.f, 0.6f, early * 0.8f * fastEnv + 0.1f), false });
+
+        // schedule the echoes of this onset: each repeat re-excites the room
+        const float send = juce::Decibels::decibelsToGain(p.echoSendDb, -60.f)
+                         + juce::Decibels::decibelsToGain(p.echoDirectDb, -60.f);
+        if (send > 0.01f && pendingEchoes.size() < 24) {
+            float amp = juce::jmin(1.f, send) * fastEnv;
+            for (int k = 1; k <= 8 && amp > 0.03f; ++k, amp *= juce::jmax(0.05f, p.echoFeedback))
+                pendingEchoes.push_back({ time + k * p.echoTimeMs / 1000.f, amp });
+        }
+    }
+
+    for (auto it = pendingEchoes.begin(); it != pendingEchoes.end();) {
+        if (it->due <= time) {
+            ripples.push_back({ 0.02f, juce::jlimit(0.f, 0.7f, 0.15f + it->amp), true });
+            const int burst = (int)(140.f * it->amp);
+            for (int n = 0; n < burst && particles.size() < 1100; ++n) spawn(it->amp);
+            it = pendingEchoes.erase(it);
+        } else {
+            ++it;
+        }
     }
 
     // births: a gentle idle drizzle so the room never looks dead, more with signal
@@ -267,6 +287,7 @@ juce::String SpaceView::moodText() const {
     const juce::String motion = p.modDepth > 0.62f ? "dreamy" : p.modDepth > 0.28f ? "alive" : "still";
     const juce::String dot = juce::String::fromUTF8("  \xc2\xb7  ");
     juce::String s = scale + dot + tone + dot + motion;
+    if (p.echoSendDb > -40.f || p.echoDirectDb > -40.f) s << dot << (p.echoFeedback > 0.5f ? "haunted" : "echoing");
     if (p.preDelayMs > 90.f) s << dot << "distant";
     else if (p.preDelayMs < 8.f) s << dot << "close";
     return s;
@@ -336,8 +357,8 @@ void SpaceView::paint(juce::Graphics& g) {
 
     // early reflections: expanding rings
     for (const auto& r : ripples) {
-        g.setColour(pal.cool.withAlpha(r.alpha * 0.7f));
-        g.drawEllipse(c.x - r.r * sx, c.y - r.r * sy, r.r * sx * 2, r.r * sy * 2, 1.2f);
+        g.setColour((r.echo ? pal.warm : pal.cool).withAlpha(r.alpha * 0.7f));
+        g.drawEllipse(c.x - r.r * sx, c.y - r.r * sy, r.r * sx * 2, r.r * sy * 2, r.echo ? 1.8f : 1.2f);
     }
 
     // late tail: particles
@@ -428,8 +449,15 @@ NordhallEditor::NordhallEditor(NordhallProcessor& p)
     smallKnobs.add(new Knob(s, "width",     "EMBRACE",  "Stereo width", false));
     smallKnobs.add(new Knob(s, "lowcut",    "CLARITY",  "Low cut", false));
     smallKnobs.add(new Knob(s, "highcut",   "SOFTNESS", "High cut", false));
+    echoKnobs.add(new Knob(s, "echotime",     "ECHO",      "Echo time", false));
+    echoKnobs.add(new Knob(s, "echofeedback", "REPEATS",   "Feedback", false));
+    echoKnobs.add(new Knob(s, "echotone",     "PATINA",    "Echo tone", false));
+    echoKnobs.add(new Knob(s, "echospread",   "WANDER",    "Ping-pong", false));
+    echoKnobs.add(new Knob(s, "echosend",     "INTO ROOM", "Echo -> reverb", false));
+    echoKnobs.add(new Knob(s, "echodirect",   "DIRECT",    "Echo heard dry", false));
     for (auto* k : bigKnobs) addAndMakeVisible(k);
     for (auto* k : smallKnobs) addAndMakeVisible(k);
+    for (auto* k : echoKnobs) addAndMakeVisible(k);
 
     addAndMakeVisible(space);
     syncFromProcessor();
@@ -457,6 +485,7 @@ void NordhallEditor::syncFromProcessor() {
         repaint();
         for (auto* k : bigKnobs) k->repaint();
         for (auto* k : smallKnobs) k->repaint();
+        for (auto* k : echoKnobs) k->repaint();
     }
     const int prog = proc.getCurrentProgram();
     if (prog != lastProgram) {
@@ -511,6 +540,7 @@ void NordhallEditor::paint(juce::Graphics& g) {
     };
     caption("THE ROOM", 334);
     caption("COLOUR  &  SHAPE", 524);
+    caption("ECHOES  INTO  THE  ROOM", 654);
 }
 
 void NordhallEditor::resized() {
@@ -534,4 +564,8 @@ void NordhallEditor::resized() {
     auto smallRow = r.removeFromTop(112);
     const int sw = smallRow.getWidth() / smallKnobs.size();
     for (auto* k : smallKnobs) k->setBounds(smallRow.removeFromLeft(sw).reduced(2, 0));
+
+    r.removeFromTop(18);
+    auto echoRow = r.removeFromTop(112).withSizeKeepingCentre(sw * echoKnobs.size(), 112);
+    for (auto* k : echoKnobs) k->setBounds(echoRow.removeFromLeft(sw).reduced(2, 0));
 }

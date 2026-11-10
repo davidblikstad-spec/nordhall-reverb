@@ -56,7 +56,8 @@ public:
 
 private:
     struct Particle { float x, y, vx, vy, age, life, size, phase, hue; };
-    struct Ripple   { float r, alpha; };
+    struct Ripple   { float r, alpha; bool echo; };
+    struct Pending  { float due, amp; };
 
     void spawn(float energy);
     juce::String moodText() const;
@@ -69,6 +70,7 @@ private:
     float mix = 1.f;
     std::vector<Particle> particles;
     std::vector<Ripple> ripples;
+    std::vector<Pending> pendingEchoes;
     juce::Random rng { 960 };
     float time = 0.f, spawnAcc = 0.f, fastEnv = 0.f, slowEnv = 0.f, glow = 0.f;
 };
@@ -94,7 +96,7 @@ private:
     SpaceView space;
     juce::ComboBox presetBox;
     juce::TextButton vintageBtn, naturalBtn;
-    juce::OwnedArray<Knob> bigKnobs, smallKnobs;
+    juce::OwnedArray<Knob> bigKnobs, smallKnobs, echoKnobs;
     int lastAlgo = -1, lastProgram = -1;
     double lastTime = 0.0;
 };

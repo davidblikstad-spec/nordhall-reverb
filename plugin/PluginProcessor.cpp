@@ -43,6 +43,8 @@ struct FactoryPreset {
     int algo;
     float predelay, size, decay, bassmult, bassxover, highmult, highxover,
           diffusion, moddepth, modrate, early, late, width, lowcut, highcut;
+    float echotime = 250.f, echofeedback = 35.f, echotone = 6000.f, echospread = 60.f,
+          echosend = -60.f, echodirect = -60.f;
 };
 
 // Mix endres ikke av presets (den hører til hvordan pluginen er satt inn, ikke til rommet).
@@ -57,6 +59,15 @@ const FactoryPreset kPresets[] = {
     { "Distant Memory",      0, 150.f, 1.30f,  4.5f, 0.80f, 500.f, 0.30f, 2500.f,  70.f, 70.f, 0.50f, -40.f, -2.f, 140.f, 200.f,  5000.f },
     { "Dark Cave",           1,  30.f, 1.40f,  5.5f, 1.80f, 250.f, 0.20f, 2000.f,  60.f, 20.f, 0.30f,  -6.f,  0.f, 110.f,  25.f,  4000.f },
     { "Endless Snowfield",   0,  80.f, 1.50f, 18.0f, 1.00f, 400.f, 0.45f, 4000.f,  90.f, 80.f, 0.25f, -20.f,  0.f, 150.f,  80.f,  8000.f },
+    // echoes feeding the room
+    { "Echo Cathedral",      0,  20.f, 1.40f,  6.0f, 1.20f, 350.f, 0.40f, 3500.f,  85.f, 55.f, 0.40f, -12.f,  0.f, 130.f,  60.f,  9000.f,
+                             375.f, 45.f, 4500.f,  70.f,  -3.f, -14.f },
+    { "Slapback Chamber",    1,   5.f, 0.60f,  1.2f, 1.00f, 400.f, 0.60f, 5000.f,  70.f, 10.f, 0.50f,  -4.f, -2.f, 100.f,  80.f, 12000.f,
+                             110.f, 12.f, 7000.f,  20.f,  -6.f,  -9.f },
+    { "Ghost Repeats",       0,  30.f, 1.20f,  3.5f, 0.90f, 450.f, 0.35f, 3000.f,  80.f, 65.f, 0.45f, -20.f,  0.f, 140.f, 150.f,  7000.f,
+                             500.f, 62.f, 2800.f, 100.f,   0.f,  -8.f },
+    { "Rhythmic Bloom",      1,  10.f, 1.00f,  2.4f, 1.10f, 400.f, 0.55f, 5000.f,  95.f, 20.f, 0.50f,  -8.f,  0.f, 120.f, 100.f, 11000.f,
+                             250.f, 40.f, 6000.f,  60.f,  -2.f, -60.f },
 };
 constexpr int kNumPresets = (int)(sizeof(kPresets) / sizeof(kPresets[0]));
 
@@ -81,6 +92,8 @@ void NordhallProcessor::setCurrentProgram(int index) {
     set("highxover", p.highxover); set("diffusion", p.diffusion); set("moddepth", p.moddepth);
     set("modrate", p.modrate);     set("early", p.early);         set("late", p.late);
     set("width", p.width);         set("lowcut", p.lowcut);       set("highcut", p.highcut);
+    set("echotime", p.echotime);   set("echofeedback", p.echofeedback); set("echotone", p.echotone);
+    set("echospread", p.echospread); set("echosend", p.echosend); set("echodirect", p.echodirect);
     apvts.state.setProperty("program", index, nullptr);
 }
 
@@ -105,6 +118,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout NordhallProcessor::createLay
     l.add(fp("width",      "Width",         Range(0.f, 150.f, 0.1f), 100.f, "%"));
     l.add(fp("lowcut",     "Low Cut",       skewed(20.f, 500.f, 80.f), 40.f, "Hz"));
     l.add(fp("highcut",    "High Cut",      skewed(1000.f, 20000.f, 8000.f), 12000.f, "Hz"));
+    l.add(fp("echotime",     "Echo Time",     skewed(1.f, 2000.f, 300.f), 250.f, "ms"));
+    l.add(fp("echofeedback", "Echo Repeats",  Range(0.f, 95.f, 0.1f), 35.f, "%"));
+    l.add(fp("echotone",     "Echo Tone",     skewed(800.f, 16000.f, 4000.f), 6000.f, "Hz"));
+    l.add(fp("echospread",   "Echo Ping-Pong", Range(0.f, 100.f, 0.1f), 60.f, "%"));
+    l.add(fp("echosend",     "Echo Into Room", Range(-60.f, 6.f, 0.1f), -60.f, "dB"));
+    l.add(fp("echodirect",   "Echo Direct",   Range(-60.f, 6.f, 0.1f), -60.f, "dB"));
     return l;
 }
 
@@ -148,6 +167,12 @@ nordhall::Params NordhallProcessor::readParams() const {
     p.width        = v("width") / 100.f;
     p.lowCutHz     = v("lowcut");
     p.highCutHz    = v("highcut");
+    p.echoTimeMs   = v("echotime");
+    p.echoFeedback = v("echofeedback") / 100.f;
+    p.echoToneHz   = v("echotone");
+    p.echoSpread   = v("echospread") / 100.f;
+    p.echoSendDb   = v("echosend");
+    p.echoDirectDb = v("echodirect");
     return p;
 }
 

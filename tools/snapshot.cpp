@@ -16,6 +16,8 @@ int main(int argc, char** argv) {
         { 9, 0.25f, "04_endless_snowfield.png" },
         { 8, 0.30f, "05_dark_cave.png" },
         { 0, 0.00f, "06_idle.png" },
+        { 12, 0.35f, "07_ghost_repeats.png" },
+        { 10, 0.35f, "08_echo_cathedral.png" },
     };
     for (const auto& s : shots) {
         NordhallProcessor proc;

@@ -39,6 +39,14 @@ struct Params {
     float width         = 1.0f;     // 0–1.5
     float lowCutHz      = 40.f;     // 20–500
     float highCutHz     = 12000.f;  // 1000–20000
+
+    // Echoes that feed the room (delay -> reverb), also optionally heard directly
+    float echoTimeMs    = 250.f;    // 1–2000
+    float echoFeedback  = 0.35f;    // 0–0.95
+    float echoToneHz    = 6000.f;   // 800–16000, low-pass in the feedback loop
+    float echoSpread    = 0.6f;     // 0 = straight stereo, 1 = full ping-pong
+    float echoSendDb    = -60.f;    // echoes into the reverb (-60 = off)
+    float echoDirectDb  = -60.f;    // echoes straight to the wet output (-60 = off)
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -141,6 +149,9 @@ public:
         fs = (float)sampleRate;
         const float msToS = fs / 1000.f;
 
+        echoL.allocate((int)(2.05f * fs));
+        echoR.allocate((int)(2.05f * fs));
+        echoSmoothCoef = 1.f - std::exp(-1.f / (0.08f * fs));   // tape-like glide on time changes
         preL.allocate((int)(0.26f * fs));
         preR.allocate((int)(0.26f * fs));
         erL.allocate((int)(0.13f * fs * kMaxSize));
@@ -172,6 +183,9 @@ public:
 
     void reset() {
         preL.clear(); preR.clear(); erL.clear(); erR.clear();
+        echoL.clear(); echoR.clear();
+        echoTone[0].z = echoTone[1].z = 0.f;
+        echoTimeSmoothed = echoTimeTarget;
         for (auto& c : diff) for (auto& a : c) a.d.clear();
         for (int j = 0; j < N; ++j) {
             lines[j].clear(); loopAp[j].d.clear();
@@ -228,6 +242,15 @@ public:
         erTone[0].setCutoff(algo == NaturalHall ? 9000.f : 6500.f, fs);
         erTone[1].a = erTone[0].a;
 
+        echoTimeTarget = std::clamp(p.echoTimeMs, 1.f, 2000.f) * fs / 1000.f;
+        if (echoTimeSmoothed <= 0.f) echoTimeSmoothed = echoTimeTarget;
+        echoFb = std::clamp(p.echoFeedback, 0.f, 0.95f);
+        echoTone[0].setCutoff(p.echoToneHz, fs);
+        echoTone[1].a = echoTone[0].a;
+        echoSpread = std::clamp(p.echoSpread, 0.f, 1.f);
+        echoSend = dbToGain(p.echoSendDb);
+        echoDirect = dbToGain(p.echoDirectDb);
+
         earlyGain = dbToGain(p.earlyLevelDb);
         lateGain = dbToGain(p.lateLevelDb);
         width = std::clamp(p.width, 0.f, 1.5f);
@@ -247,8 +270,22 @@ public:
         for (int i = 0; i < n; ++i) {
             const float xl = inL[i], xr = inR[i];
 
-            // pre-delay
-            preL.push(xl); preR.push(xr);
+            // echoes (stereo / ping-pong, darkening and softly saturating repeats)
+            echoTimeSmoothed += (echoTimeTarget - echoTimeSmoothed) * echoSmoothCoef;
+            const float ed = std::max(2.f, echoTimeSmoothed);
+            const float tl = echoTone[0].process(echoL.tapFrac(ed - 1.f));
+            const float tr = echoTone[1].process(echoR.tapFrac(ed - 1.f));
+            {
+                const float sp = echoSpread;
+                const float mid = 0.5f * (xl + xr);
+                const float inl = xl * (1.f - sp) + mid * sp;     // full ping-pong: input enters left only
+                const float inr = xr * (1.f - sp);
+                echoL.push(softClip(inl + echoFb * ((1.f - sp) * tl + sp * tr)));
+                echoR.push(softClip(inr + echoFb * ((1.f - sp) * tr + sp * tl)));
+            }
+
+            // pre-delay (dry input + echoes feeding the room)
+            preL.push(xl + echoSend * tl); preR.push(xr + echoSend * tr);
             const float pl = preL.tap(preDelay), pr = preR.tap(preDelay);
 
             // tidlige refleksjoner (multi-tap, med krysskobling L<->R)
@@ -300,8 +337,8 @@ public:
                 lines[j].push(v[j] + kInGain * kInSign[j] * ((j & 1) ? dr : dl));
 
             // miks, bredde og utgangs-EQ
-            float wl = earlyGain * el + lateGain * ll;
-            float wr = earlyGain * eR + lateGain * lr;
+            float wl = earlyGain * el + lateGain * ll + echoDirect * tl;
+            float wr = earlyGain * eR + lateGain * lr + echoDirect * tr;
             const float mid = 0.5f * (wl + wr), side = 0.5f * (wl - wr) * width;
             wl = mid + side; wr = mid - side;
 
@@ -316,6 +353,11 @@ public:
     }
 
 private:
+    static inline float softClip(float x) {   // transparent at normal levels, tames runaway feedback
+        x = std::clamp(x, -3.f, 3.f);
+        return x * (27.f + x * x) / (27.f + 9.f * x * x);
+    }
+
     // --- faste konstanter ------------------------------------------------------------------
     static constexpr float kMaxModMs = 1.2f;
     static constexpr float kInGain = 0.25f;
@@ -372,7 +414,10 @@ private:
     int algo = VintageHall;
     bool haveParams = false;
 
-    detail::DelayLine preL, preR, erL, erR;
+    detail::DelayLine preL, preR, erL, erR, echoL, echoR;
+    detail::OnePoleLP echoTone[2];
+    float echoTimeTarget = 0.f, echoTimeSmoothed = 0.f, echoSmoothCoef = 0.f;
+    float echoFb = 0.f, echoSpread = 0.f, echoSend = 0.f, echoDirect = 0.f;
     int preDelay = 0;
 
     ErPattern er[2];

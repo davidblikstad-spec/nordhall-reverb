@@ -108,7 +108,9 @@ int main(int argc, char** argv) {
         { "bassmult", &p.bassMult }, { "bassxover", &p.bassXoverHz }, { "highmult", &p.highMult },
         { "highxover", &p.highXoverHz }, { "diffusion", &p.diffusion }, { "moddepth", &p.modDepth },
         { "modrate", &p.modRateHz }, { "early", &p.earlyLevelDb }, { "late", &p.lateLevelDb },
-        { "width", &p.width }, { "lowcut", &p.lowCutHz }, { "highcut", &p.highCutHz } };
+        { "width", &p.width }, { "lowcut", &p.lowCutHz }, { "highcut", &p.highCutHz },
+        { "echotime", &p.echoTimeMs }, { "echofeedback", &p.echoFeedback }, { "echotone", &p.echoToneHz },
+        { "echospread", &p.echoSpread }, { "echosend", &p.echoSendDb }, { "echodirect", &p.echoDirectDb } };
     for (int a = 3; a < argc; ++a) {
         std::string s = argv[a];
         const auto eq = s.find('=');
