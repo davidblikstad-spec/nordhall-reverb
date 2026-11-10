@@ -20,20 +20,24 @@ public:
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 20.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentProgram; }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& dest) override;
     void setStateInformation(const void* data, int size) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    nordhall::Params readParams() const;
+
+    // nivåer for GUI-visualisering (RMS, lineært)
+    std::atomic<float> inputLevel { 0.f }, outputLevel { 0.f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    nordhall::Params readParams() const;
+    int currentProgram = 0;
 
     nordhall::Reverb reverb;
     juce::AudioBuffer<float> dry;

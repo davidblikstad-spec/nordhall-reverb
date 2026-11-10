@@ -26,6 +26,28 @@ jobs:
           python tools/analyze.py out0.wav out1.wav
           python tools/check_rt.py out0.wav out1.wav
 
+  gui-snapshot:
+    name: GUI-snapshot (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avhengigheter
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build xvfb libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libglu1-mesa-dev mesa-common-dev fonts-dejavu-core
+      - name: Bygg
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNORDHALL_BUILD_SNAPSHOT=ON
+          cmake --build build --target NordhallSnapshot
+      - name: Render
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" ./build/NordhallSnapshot_artefacts/Release/NordhallSnapshot snapshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-snapshots
+          path: snapshots/
+
   windows:
     name: Windows x64 (VST3, Standalone, Rack)
     runs-on: windows-latest

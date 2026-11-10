@@ -7,6 +7,7 @@ project(Nordhall VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(NORDHALL_BUILD_SNAPSHOT "Bygg GUI-snapshot-verktøy (Linux CI)" OFF)
 option(NORDHALL_BUILD_PLUGIN "Bygg JUCE-pluginen (VST3 + Standalone) og Nordhall Rack" ON)
 set(NORDHALL_ASIO_SDK "" CACHE PATH "Sti til Steinberg ASIO SDK (mappen med common/iasiodrv.h). Valgfri, kun Windows.")
 
@@ -35,7 +36,7 @@ if(NORDHALL_BUILD_PLUGIN)
         VST3_CATEGORIES Fx Reverb
         COPY_PLUGIN_AFTER_BUILD FALSE)
 
-    target_sources(Nordhall PRIVATE plugin/PluginProcessor.cpp)
+    target_sources(Nordhall PRIVATE plugin/PluginProcessor.cpp plugin/PluginEditor.cpp)
     target_include_directories(Nordhall PRIVATE dsp plugin)
     target_compile_definitions(Nordhall PUBLIC
         JUCE_WEB_BROWSER=0
@@ -64,6 +65,18 @@ if(NORDHALL_BUILD_PLUGIN)
         PUBLIC juce::juce_recommended_config_flags
                juce::juce_recommended_lto_flags
                juce::juce_recommended_warning_flags)
+
+    # --- GUI-snapshot (renderer editoren til PNG uten vert) ----------------------------------
+    if(NORDHALL_BUILD_SNAPSHOT)
+        juce_add_console_app(NordhallSnapshot PRODUCT_NAME "NordhallSnapshot")
+        target_sources(NordhallSnapshot PRIVATE tools/snapshot.cpp plugin/PluginProcessor.cpp plugin/PluginEditor.cpp)
+        target_include_directories(NordhallSnapshot PRIVATE dsp plugin)
+        target_compile_definitions(NordhallSnapshot PRIVATE
+            JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Nordhall")
+        target_link_libraries(NordhallSnapshot
+            PRIVATE juce::juce_audio_processors juce::juce_gui_extra
+            PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    endif()
 
     # --- ASIO (Steinberg ASIO SDK, GPLv3-lisens) --------------------------------------------
     if(WIN32 AND NORDHALL_ASIO_SDK)

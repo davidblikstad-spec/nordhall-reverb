@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 
 namespace {
 
@@ -16,7 +17,51 @@ std::unique_ptr<APF> fp(const char* id, const char* name, Range range, float def
                                  juce::AudioParameterFloatAttributes().withLabel(unit));
 }
 
+struct FactoryPreset {
+    const char* name;
+    int algo;
+    float predelay, size, decay, bassmult, bassxover, highmult, highxover,
+          diffusion, moddepth, modrate, early, late, width, lowcut, highcut;
+};
+
+// Mix endres ikke av presets (den hører til hvordan pluginen er satt inn, ikke til rommet).
+const FactoryPreset kPresets[] = {
+    { "Concert Hall",        0,  20.f, 1.00f,  2.5f, 1.20f, 400.f, 0.50f, 4000.f,  75.f, 50.f, 0.60f,  -6.f,  0.f, 100.f,  40.f, 12000.f },
+    { "Cathedral Dusk",      0,  40.f, 1.50f,  7.5f, 1.40f, 300.f, 0.35f, 3500.f,  85.f, 60.f, 0.35f, -10.f,  0.f, 120.f,  30.f,  9000.f },
+    { "Velvet Vocal",        0,  60.f, 0.90f,  2.2f, 0.90f, 500.f, 0.55f, 5000.f,  80.f, 45.f, 0.70f, -12.f,  0.f, 110.f, 120.f, 11000.f },
+    { "Honest Wood Room",    1,   5.f, 0.45f,  0.9f, 1.10f, 400.f, 0.60f, 4000.f,  70.f, 10.f, 0.50f,  -2.f, -3.f,  90.f,  60.f, 14000.f },
+    { "Scoring Stage",       1,  15.f, 1.10f,  2.0f, 1.15f, 350.f, 0.55f, 4500.f,  75.f, 15.f, 0.40f,  -4.f,  0.f, 100.f,  40.f, 13000.f },
+    { "Small Stone Chapel",  1,  12.f, 0.75f,  3.2f, 1.30f, 300.f, 0.50f, 3500.f,  65.f,  8.f, 0.40f,  -3.f,  0.f, 100.f,  40.f, 12000.f },
+    { "Snare Plate Glow",    0,  10.f, 0.60f,  1.6f, 0.70f, 600.f, 0.80f, 8000.f, 100.f, 35.f, 1.10f, -30.f,  0.f, 130.f, 150.f, 16000.f },
+    { "Distant Memory",      0, 150.f, 1.30f,  4.5f, 0.80f, 500.f, 0.30f, 2500.f,  70.f, 70.f, 0.50f, -40.f, -2.f, 140.f, 200.f,  5000.f },
+    { "Dark Cave",           1,  30.f, 1.40f,  5.5f, 1.80f, 250.f, 0.20f, 2000.f,  60.f, 20.f, 0.30f,  -6.f,  0.f, 110.f,  25.f,  4000.f },
+    { "Endless Snowfield",   0,  80.f, 1.50f, 18.0f, 1.00f, 400.f, 0.45f, 4000.f,  90.f, 80.f, 0.25f, -20.f,  0.f, 150.f,  80.f,  8000.f },
+};
+constexpr int kNumPresets = (int)(sizeof(kPresets) / sizeof(kPresets[0]));
+
 } // namespace
+
+int NordhallProcessor::getNumPrograms() { return kNumPresets; }
+
+const juce::String NordhallProcessor::getProgramName(int index) {
+    return juce::isPositiveAndBelow(index, kNumPresets) ? juce::String(kPresets[index].name) : juce::String();
+}
+
+void NordhallProcessor::setCurrentProgram(int index) {
+    if (!juce::isPositiveAndBelow(index, kNumPresets)) return;
+    currentProgram = index;
+    const auto& p = kPresets[index];
+    auto set = [this](const char* id, float v) {
+        if (auto* prm = apvts.getParameter(id)) prm->setValueNotifyingHost(prm->convertTo0to1(v));
+    };
+    set("algorithm", (float)p.algo);
+    set("predelay", p.predelay);   set("size", p.size);           set("decay", p.decay);
+    set("bassmult", p.bassmult);   set("bassxover", p.bassxover); set("highmult", p.highmult);
+    set("highxover", p.highxover); set("diffusion", p.diffusion); set("moddepth", p.moddepth);
+    set("modrate", p.modrate);     set("early", p.early);         set("late", p.late);
+    set("width", p.width);         set("lowcut", p.lowcut);       set("highcut", p.highcut);
+    apvts.state.setProperty("program", index, nullptr);
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout NordhallProcessor::createLayout() {
     juce::AudioProcessorValueTreeState::ParameterLayout l;
@@ -92,6 +137,7 @@ void NordhallProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     if (n == 0 || buffer.getNumChannels() < 2) return;
 
     if (numIn == 1) buffer.copyFrom(1, 0, buffer, 0, 0, n);   // mono inn -> begge kanaler
+    inputLevel.store(juce::jmax(buffer.getRMSLevel(0, 0, n), buffer.getRMSLevel(1, 0, n)));
     if (dry.getNumSamples() < n) dry.setSize(2, n, false, false, true);
     dry.copyFrom(0, 0, buffer, 0, 0, n);
     dry.copyFrom(1, 0, buffer, 1, 0, n);
@@ -115,10 +161,11 @@ void NordhallProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         L[i] = dL[i] * (1.f - m) + L[i] * m;
         R[i] = dR[i] * (1.f - m) + R[i] * m;
     }
+    outputLevel.store(juce::jmax(buffer.getRMSLevel(0, 0, n), buffer.getRMSLevel(1, 0, n)));
 }
 
 juce::AudioProcessorEditor* NordhallProcessor::createEditor() {
-    return new juce::GenericAudioProcessorEditor(*this);
+    return new NordhallEditor(*this);
 }
 
 void NordhallProcessor::getStateInformation(juce::MemoryBlock& dest) {
@@ -128,7 +175,10 @@ void NordhallProcessor::getStateInformation(juce::MemoryBlock& dest) {
 void NordhallProcessor::setStateInformation(const void* data, int size) {
     if (auto xml = getXmlFromBinary(data, size))
         if (xml->hasTagName(apvts.state.getType()))
+        {
             apvts.replaceState(juce::ValueTree::fromXml(*xml));
+            currentProgram = juce::jlimit(0, kNumPresets - 1, (int)apvts.state.getProperty("program", 0));
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new NordhallProcessor(); }
